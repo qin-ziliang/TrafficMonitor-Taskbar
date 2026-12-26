@@ -275,16 +275,25 @@ void CTrafficMonitorApp::ApplyCpuRamLayout()
     m_last_light_mode = CWindowsSettingHelper::IsWindows10LightTheme();
     auto paint = [&](bool light)
     {
+        // Palette keys name the role, so a plug-in cannot shift the DIMM colors.
+        const CIniHelper palette(light ? IDR_PALETTE_LIGHT : IDR_PALETTE_DARK);
+        auto color = [&](const wchar_t* key, COLORREF fallback) -> COLORREF
+        {
+            const auto hex = palette.GetString(L"palette", key, L"");
+            if (hex.size() != 7 || hex[0] != L'#' ||
+                hex.find_first_not_of(L"0123456789abcdefABCDEF", 1) != wstring::npos)
+                return fallback;
+            const auto rgb = wcstoul(hex.c_str() + 1, nullptr, 16);
+            return RGB(rgb >> 16, rgb >> 8, rgb);
+        };
         bar.specify_each_item_color = true;
-        const COLORREF value = light ? RGB(23,35,50) : RGB(255,255,255);
+        const COLORREF value = color(L"value", light ? RGB(0,0,0) : RGB(255,255,255));
         for (auto& pair : bar.text_colors) pair.second = TaskbarItemColor{value, value};
-        bar.text_colors[TDI_UP].label = light ? RGB(0,121,106) : RGB(102,226,197);
-        bar.text_colors[TDI_DOWN].label = light ? RGB(20,98,173) : RGB(132,190,255);
-        bar.text_colors[TDI_CPU].label = bar.text_colors[TDI_CPU_TEMP].label =
-            light ? RGB(152,80,0) : RGB(255,190,116);
-        bar.text_colors[TDI_MEMORY].label = bar.text_colors[TDI_MEMORY_TEMP].label =
-            light ? RGB(111,66,176) : RGB(195,170,255);
-        bar.back_color = light ? RGB(210,210,211) : RGB(32,34,38);
+        bar.text_colors[TDI_UP].label = color(L"upload", value);
+        bar.text_colors[TDI_DOWN].label = color(L"download", value);
+        bar.text_colors[TDI_CPU].label = bar.text_colors[TDI_CPU_TEMP].label = color(L"cpu", value);
+        bar.text_colors[TDI_MEMORY].label = bar.text_colors[TDI_MEMORY_TEMP].label = color(L"memory", value);
+        bar.back_color = color(L"background", light ? RGB(210,210,211) : RGB(32,34,38));
         bar.SetTaskabrTransparent(true);
         m_taskbar_default_style.ModifyDefaultStyle(light ? bar.light_default_style : bar.dark_default_style, bar);
     };

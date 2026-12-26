@@ -416,6 +416,33 @@ def check_exit(owner):
     terminate_test()
 
 
+def check_palettes():
+    """Compare both saved presets with the named source colors, including the plug-in slot."""
+    settings = read_ini(APP/"config.ini")
+    presets = settings["taskbar_default_style"]
+    taskbar = settings["task_bar"]
+    for theme, slot in (("dark", 1), ("light", 4)):
+        source = configparser.ConfigParser(interpolation=None)
+        source.read(BASE.parent / "palettes" / (theme + ".ini"), encoding="utf-8-sig")
+        palette = {}
+        for name, hex_color in source["palette"].items():
+            require(len(hex_color) == 7 and hex_color.startswith("#"), "Expected #RRGGBB")
+            palette[name] = int.from_bytes(bytes.fromhex(hex_color[1:]), "little")
+        prefix = f"default{slot}_"
+        require(taskbar.getint(theme + "_default_style") == slot - 1, "Wrong theme slot")
+        require(presets.getboolean(prefix + "specify_each_item_color"), "Per-item colors disabled")
+        colors = list(map(int, presets[prefix + "text_color"].strip(",").split(",")))
+        require(len(colors) == 30, "Expected 14 native items and one plug-in")
+        for index, role in ((0,"upload"), (1,"download"), (2,"cpu"), (3,"memory"),
+                            (5,"cpu"), (13,"value"), (14,"memory")):
+            require(colors[2*index:2*index+2] == [palette[role], palette["value"]],
+                    f"{theme} preset mismatch for {role} at {index}")
+        bg = presets.getint(prefix + "back_color")
+        require(bg == palette["background"] == presets.getint(prefix + "transparent_color"),
+                f"{theme} transparency mismatch")
+    record("default_palettes", dark=1, light=4)
+
+
 def check_memory():
     tb=read_ini(APP/"config.ini")["task_bar"]
     require(tb.getboolean("cpu_ram_layout_applied"),"Layout was not saved")
@@ -436,6 +463,7 @@ def exercise():
     bar=require_taskbar()
     settle(1.1)
     check_memory()
+    check_palettes()
     check_menu(app_top,True)
     check_menu(bar,False)
     check_dialog(bar,33405,1017,"ListBox","display_items",0x018B)
@@ -492,6 +520,7 @@ def exercise():
     for name in ("history_traffic.dat","history_traffic.dat.bak"):
         require((APP/name).is_file() and (APP/name).stat().st_size>0,"Expected portable traffic history "+name)
     check_memory()
+    check_palettes()
     record("portable_history",saved=True,backup=True)
     require(colors()[0]==colors()[1],"Transparency setting not preserved")
 
