@@ -1,0 +1,16 @@
+﻿[general]
+check_update_when_start = false
+hardware_monitor_item = 0
+monitor_time_span = 1000
+[config]
+show_notify_icon = true
+hide_main_window = false
+show_task_bar_wnd = false
+[task_bar]
+task_bar_back_color = 2170912
+transparent_color = 2170912
+auto_set_background_color = false
+disable_d2d = true
+plugin_display_item = QvgpuGO5
+[other]
+no_multistart_warning = true

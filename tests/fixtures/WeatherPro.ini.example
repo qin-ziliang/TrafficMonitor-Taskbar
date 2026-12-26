@@ -1,0 +1,9 @@
+﻿[weatherpro]
+api_type = api_qweather
+time_slot = today
+auto_locating = false
+show_weather_in_tooltip = true
+draw_weather_icon = true
+[qweather]
+icon_style = hollow
+enable_jwt = false
