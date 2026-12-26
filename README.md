@@ -6,7 +6,9 @@ Monitor network speed, CPU load, memory usage and temperatures in two rows on th
 
 ![Two-row taskbar with upload and download speeds, CPU and RAM usage, temperatures and a weather forecast](docs/assets/taskbar.png)
 
-The screenshot shows the dark palette with [Maple Mono NF CN](https://github.com/subframe7536/maple-font) icons. The forecast on the right comes from the optional [WeatherPro](https://github.com/Haojia521/TMP-WeatherPro/releases) plug-in.
+**[Taskbar icon preset · taskbar-icons.ini](presets/taskbar-icons.ini)** — Open the file and select **Download raw file**.
+
+The preset includes all six icon labels, their colors, the number colors, font, spacing and row order. The forecast at the right comes from [WeatherPro](https://github.com/Haojia521/TMP-WeatherPro/releases) and is configured separately.
 
 This is an unofficial derivative of [zhongyang219/TrafficMonitor V1.86](https://github.com/zhongyang219/TrafficMonitor/tree/02a817a069bac6bf4d263b5209d9c1b07fe2f950), distributed under the upstream [Anti 996 License](LICENSE).
 
@@ -21,22 +23,23 @@ The panel rounds the highest valid DIMM reading to the nearest degree. It shows 
 
 Double-click the tray icon to open settings. Plug-ins follow the six built-in items. If Explorer restarts, the app tries to reattach the panel and keeps the tray menu available while it waits. This edition has no floating desktop window or skin editor.
 
-## Default colors
+## Recreate the screenshot
 
-Both palettes are built into the EXE. On first launch the app assigns **preset 1** to dark mode and **preset 4** to light mode, then follows the Windows theme. CPU load and temperature share a color, as do RAM usage and temperature.
+Install [Maple Mono NF CN](https://github.com/subframe7536/maple-font) before the first launch. The app uses **11 pt** type, **14 px** item spacing at 100% scaling and right-aligned numbers. Each icon is a font character followed by one space. Without this font, the app falls back to Arial with text labels.
 
-| Role | [Dark · preset 1](palettes/dark.ini) | [Light · preset 4](palettes/light.ini) |
-| --- | --- | --- |
-| Upload | `#66E2C5` | `#00796A` |
-| Download | `#84BEFF` | `#1462AD` |
-| CPU | `#FFBE74` | `#985000` |
-| RAM | `#C3AAFF` | `#6F42B0` |
-| Values | `#FFFFFF` | `#172332` |
-| Background color key | `#202226` | `#D2D2D3` |
+| Position | Icon | Unicode | On a dark taskbar | On a light taskbar |
+| --- | --- | --- | --- | --- |
+| Top left · Upload | Thick up arrow | `U+F005E` | `#66E2C5` | `#00796A` |
+| Bottom left · Download | Thick down arrow | `U+F0046` | `#84BEFF` | `#1462AD` |
+| Top middle · CPU load | Processor | `U+F4BC` | `#FFBE74` | `#985000` |
+| Bottom middle · RAM usage | Memory module | `U+EFC5` | `#C3AAFF` | `#6F42B0` |
+| Top right · CPU temperature | Thermometer | `U+F2C9` | `#FFBE74` | `#985000` |
+| Bottom right · RAM temperature | Thermometer | `U+F2C9` | `#C3AAFF` | `#6F42B0` |
+| All six readings | Numeric text | — | `#FFFFFF` | `#172332` |
 
-To change colors on an existing installation, open **Taskbar Window Settings → Specify colors for each item**. To change the defaults for a new build, edit the `#RRGGBB` values in the [palette files](palettes/) before compiling. The files contain only colors. The app uses the background color as a transparency key and keeps your saved choices after the initial setup.
+**New installation.** The [taskbar icon preset](presets/taskbar-icons.ini) is built in. To customize it, save a UTF-8 copy named `taskbar-icons.ini` next to `TrafficMonitor.exe` before first launch. The two color groups apply to the six icons and their readings. The file contains no window background, transparency or plug-in settings.
 
-Install Maple Mono NF CN before first launch for the icons shown above. If the font is unavailable, the app uses Arial and text labels.
+**Existing installation.** The app keeps saved settings on later launches. In **Taskbar Window Settings → Display Text Settings**, paste the characters between the quotes in each `*_string` entry, including the trailing space. Enable **Specify colors for each item** to set label and value colors separately. The [Nerd Fonts cheat sheet](https://www.nerdfonts.com/cheat-sheet) lists the glyph names used in the INI if your browser shows empty boxes.
 
 ## Build and run
 
@@ -51,7 +54,7 @@ $runtime = (Resolve-Path '..\TrafficMonitor-runtime').Path
 .\Build-Taskbar.ps1 -RuntimeDir $runtime
 ```
 
-**Back up the existing EXE and settings before upgrading.** The first run applies the two-row layout and both color presets. To roll back, restore the old EXE and the settings you need. Keep the latest traffic history files.
+**Back up the existing EXE and settings before upgrading.** The first run sets the two-row layout, icons and text colors. To roll back, restore the old EXE and the settings you need. Keep the latest traffic history files.
 
 The build script generates an import library from the upstream hardware bridge. It does not install the app or modify the supplied runtime. The original bridge source is included for reference. Rebuilding the bridge separately requires a matching LibreHardwareMonitorLib assembly.
 
@@ -72,7 +75,7 @@ For the optional UI test, install Python 3.10 or later and pywin32. Place the x6
 python .\tests\smoke.py --run
 ```
 
-The smoke test uses a separate desktop and a simulated taskbar. It checks both palettes, transparency, menus, plug-in loading, taskbar recovery, configuration selection and clean exit. Hardware initialization is disabled in this build. Use the regular build for daily monitoring.
+The smoke test uses a separate desktop and a simulated taskbar. It checks the built-in and custom icon presets, saved choices, transparency, menus, plug-in loading, taskbar recovery, configuration selection and clean exit. Hardware initialization is disabled in this build. Use the regular build for daily monitoring.
 
 ## Implementation notes
 

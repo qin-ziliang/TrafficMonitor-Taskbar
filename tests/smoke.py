@@ -416,54 +416,57 @@ def check_exit(owner):
     terminate_test()
 
 
-def check_palettes():
-    """Compare both saved presets with the named source colors, including the plug-in slot."""
-    settings = read_ini(APP/"config.ini")
-    presets = settings["taskbar_default_style"]
-    taskbar = settings["task_bar"]
+def check_taskbar_icons():
+    """Compare the actual saved items and theme slots with the taskbar icon preset."""
+    cfg = read_ini(APP / "config.ini")
+    tb = cfg["task_bar"]
+    styles = cfg["taskbar_default_style"]
+    source = configparser.ConfigParser(interpolation=None)
+    local = APP / "taskbar-icons.ini"
+    path = local if local.exists() else BASE.parent / "presets" / "taskbar-icons.ini"
+    source.read(path, encoding="utf-8-sig")
+    bar = source["task_bar"]
+    # One active plug-in in this fixture. DIMM follows it in the color table.
+    slots = dict(up=0, down=1, cpu=2, memory=3, cpu_temp=5, memory_temp=14)
+    rows = [[name.strip() for name in source["layout"][key].split(",")] for key in ("top", "bottom")]
+    names = [role for pair in zip(*rows) for role in pair]
+    require(len(names) == len(slots) and set(names) == set(slots), "Invalid preset rows")
+    require(tb.getboolean("cpu_ram_layout_applied"), "Layout was not saved")
+    require(tb.getint("tbar_display_item") == 8239, "Unexpected enabled items")
+    require(tb["plugin_display_item"].strip(",") == "QvgpuGO5", "Weather not preserved")
+    require(tb["item_order"].split(",")[:6] == [str(slots[n]) for n in names], "Wrong item order")
+    require(not tb.getboolean("horizontal_arrange"), "Expected a two-row layout")
+    for key in ("item_space", "value_right_align", "separate_value_unit_with_space"):
+        require(tb[key] == bar[key], "Setting mismatch: " + key)
+    icons = tb["font_name"] == bar["font_name"]
+    require(icons or tb["font_name"] == "Arial", "Unexpected font")
+    require(tb.getint("font_size") == (bar.getint("font_size") if icons else 12), "Unexpected font size")
+    fallback = ("▲", "▼", "CPU", "RAM", "CPU", "RAM")
+    for role, plain in zip(slots, fallback):
+        key = role + "_string"
+        expected = bar[key].strip('"') if icons else plain + " "
+        require(tb[key].strip('"') == expected, "Wrong label: " + role)
     for theme, slot in (("dark", 1), ("light", 4)):
-        source = configparser.ConfigParser(interpolation=None)
-        source.read(BASE.parent / "palettes" / (theme + ".ini"), encoding="utf-8-sig")
-        palette = {}
-        for name, hex_color in source["palette"].items():
-            require(len(hex_color) == 7 and hex_color.startswith("#"), "Expected #RRGGBB")
-            palette[name] = int.from_bytes(bytes.fromhex(hex_color[1:]), "little")
         prefix = f"default{slot}_"
-        require(taskbar.getint(theme + "_default_style") == slot - 1, "Wrong theme slot")
-        require(presets.getboolean(prefix + "specify_each_item_color"), "Per-item colors disabled")
-        colors = list(map(int, presets[prefix + "text_color"].strip(",").split(",")))
+        require(tb.getint(theme + "_default_style") == slot - 1, "Wrong theme slot")
+        require(styles.getboolean(prefix + "specify_each_item_color"), "Per-item colors disabled")
+        colors = list(map(int, styles[prefix + "text_color"].strip(",").split(",")))
         require(len(colors) == 30, "Expected 14 native items and one plug-in")
-        for index, role in ((0,"upload"), (1,"download"), (2,"cpu"), (3,"memory"),
-                            (5,"cpu"), (13,"value"), (14,"memory")):
-            require(colors[2*index:2*index+2] == [palette[role], palette["value"]],
-                    f"{theme} preset mismatch for {role} at {index}")
-        bg = presets.getint(prefix + "back_color")
-        require(bg == palette["background"] == presets.getint(prefix + "transparent_color"),
-                f"{theme} transparency mismatch")
-    record("default_palettes", dark=1, light=4)
+        def color(role):
+            text = source[theme][role]
+            require(len(text) == 7 and text.startswith("#"), "Expected #RRGGBB")
+            return int.from_bytes(bytes.fromhex(text[1:]), "little")
+        for role, i in slots.items():
+            require(colors[2*i:2*i+2] == [color(role), color("value")], f"Wrong {theme} color for {role}")
+        require(styles[prefix + "back_color"] == styles[prefix + "transparent_color"], "Transparency lost")
+    record("taskbar_icons", font=tb["font_name"], labels=6, dark=1, light=4, external=local.exists())
 
-
-def check_memory():
-    tb=read_ini(APP/"config.ini")["task_bar"]
-    require(tb.getboolean("cpu_ram_layout_applied"),"Layout was not saved")
-    require(tb.getint("tbar_display_item")==8239,"Unexpected enabled items")
-    require(tb.get("plugin_display_item").strip(",")=="QvgpuGO5","Weather not preserved")
-    require(tb.get("item_order").split(",")[:6]==["0","1","2","3","5","14"],"DIMM must precede WeatherPro")
-    require(tb.get("font_name") in ("Maple Mono NF CN","Arial"),"Unsupported font choice")
-    require(tb.getboolean("value_right_align") and not tb.getboolean("horizontal_arrange"),"Dual row layout missing")
-    if tb.get("font_name")=="Maple Mono NF CN":
-        for key,code in [("up",0xf005e),("down",0xf0046),("cpu",0xf4bc),("memory",0xefc5),("cpu_temp",0xf2c9),("memory_temp",0xf2c9)]:
-            require(tb.get(key+"_string").strip('"')==chr(code)+" ", "Bad symbol "+key)
-    colors=tb.get("task_bar_text_color").strip(",").split(",")
-    require(len(colors)==30 and colors[4]==colors[10] and colors[6]==colors[28] and colors[4]!=colors[6],"Colors don't match rows")
-    record("CPU_RAM_preset",items=tb.getint("tbar_display_item"),weather=True,ram_icon=True,font=tb.get("font_name"))
 
 def exercise():
     launch()
     bar=require_taskbar()
     settle(1.1)
-    check_memory()
-    check_palettes()
+    check_taskbar_icons()
     check_menu(app_top,True)
     check_menu(bar,False)
     check_dialog(bar,33405,1017,"ListBox","display_items",0x018B)
@@ -519,10 +522,39 @@ def exercise():
     record("portable_recovered",global_missing_at_launch=True,roaming_conflict_tested=use_decoy)
     for name in ("history_traffic.dat","history_traffic.dat.bak"):
         require((APP/name).is_file() and (APP/name).stat().st_size>0,"Expected portable traffic history "+name)
-    check_memory()
-    check_palettes()
+    check_taskbar_icons()
     record("portable_history",saved=True,backup=True)
     require(colors()[0]==colors()[1],"Transparency setting not preserved")
+
+def check_local_preset():
+    """Exercise a modified file in a clean, disposable installation."""
+    shutil.copyfile(TEMPLATE / "config.ini", APP / "config.ini")
+    custom = configparser.ConfigParser(interpolation=None)
+    custom.read(BASE.parent / "presets" / "taskbar-icons.ini", encoding="utf-8-sig")
+    custom["layout"]["top"] = "cpu, up, cpu_temp"
+    custom["layout"]["bottom"] = "memory, down, memory_temp"
+    custom["task_bar"]["font_size"] = "10"
+    custom["task_bar"]["item_space"] = "9"
+    custom["task_bar"]["up_string"] = '"↑ "'
+    custom["dark"]["memory_temp"] = "#8ACDEF"
+    custom["light"]["cpu"] = "#763524"
+    path = APP / "taskbar-icons.ini"
+    with path.open("w", encoding="utf-8-sig") as stream:
+        custom.write(stream)
+    launch()
+    require_taskbar()
+    check_taskbar_icons()
+    check_exit(app_top)
+    saved = read_ini(APP / "config.ini")["task_bar"]
+    path.write_bytes((BASE.parent / "presets" / "taskbar-icons.ini").read_bytes())
+    launch()
+    require_taskbar()
+    after = read_ini(APP / "config.ini")["task_bar"]
+    for key in ("up_string", "item_space", "font_size", "item_order", "task_bar_text_color"):
+        require(after[key] == saved[key], "Saved choice was overwritten on restart: " + key)
+    check_exit(app_top)
+    record("saved_icons_preserved", result=True)
+
 
 def isolated_run():
     global APP,EXE
@@ -534,6 +566,7 @@ def isolated_run():
         shutil.copytree(TEMPLATE,APP,dirs_exist_ok=True,ignore=shutil.ignore_patterns("*.dmp","*.log","history_traffic.dat*","test_roaming"))
         try:
             exercise()
+            check_local_preset()
         finally:
             terminate_test()
     require(all(p.read_bytes()==data for p,data in originals.items()),"Template changed during test")

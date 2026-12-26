@@ -803,8 +803,7 @@
     </None>
     <None Include="..\LICENSE" />
     <None Include="..\LICENSE_CN" />
-    <None Include="..\palettes\dark.ini" />
-    <None Include="..\palettes\light.ini" />
+    <None Include="..\presets\taskbar-icons.ini" />
     <None Include="language\Simplified_Chinese.ini">
       <Filter>资源文件\language</Filter>
     </None>

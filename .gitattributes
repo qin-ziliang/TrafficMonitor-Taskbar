@@ -3,7 +3,7 @@
 *.bmp binary
 *.ico binary
 *.png binary
-palettes/*.ini text eol=lf
+presets/taskbar-icons.ini text eol=lf
 *.rc binary
 *.rc2 binary
 *.md text eol=lf

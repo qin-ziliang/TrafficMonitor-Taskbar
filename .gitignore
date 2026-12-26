@@ -1,8 +1,7 @@
 # Local sessions, credentials, private configuration and generated test data
 *.ini
 !TrafficMonitor/language/*.ini
-!/palettes/dark.ini
-!/palettes/light.ini
+!/presets/taskbar-icons.ini
 *.ini.*
 !tests/fixtures/*.ini.example
 .env

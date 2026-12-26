@@ -228,26 +228,65 @@ void CTrafficMonitorApp::ApplyCpuRamLayout()
 {
     auto& bar = m_taskbar_data;
     m_general_data.SetHardwareEnable(HI_CPU, true);
-    const DisplayItem ordered[] = { TDI_UP, TDI_DOWN, TDI_CPU, TDI_MEMORY, TDI_CPU_TEMP, TDI_MEMORY_TEMP };
-    bar.display_item = DisplayItemSet{};
-    const auto& available = m_plugins.AllDisplayItemsWithPlugins();
-    vector<int> order;
-    for (const auto item : ordered)
+    // A downloaded preset is optional. Only read it during first-run initialization.
+    const CIniHelper embedded(IDR_TASKBAR_ICONS);
+    const CIniHelper local(m_module_dir + L"taskbar-icons.ini", true);
+    const auto& preset = !local.ReadFailed() && !local.GetString(L"task_bar", L"font_name", L"").empty()
+        ? local : embedded;
+    struct Item
     {
-        bar.display_item.Add(item);
-        const auto found = available.find(CommonDisplayItem(item));
-        if (found != available.end())
-            order.push_back(static_cast<int>(std::distance(available.begin(), found)));
+        DisplayItem id;
+        const wchar_t* name;
+        const wchar_t* fallback;
+    };
+    const Item items[] = {
+        { TDI_UP, L"up", L"▲ " }, { TDI_DOWN, L"down", L"▼ " },
+        { TDI_CPU, L"cpu", L"CPU " }, { TDI_MEMORY, L"memory", L"RAM " },
+        { TDI_CPU_TEMP, L"cpu_temp", L"CPU " }, { TDI_MEMORY_TEMP, L"memory_temp", L"RAM " }
+    };
+
+    // Resolve names against the loaded items instead of storing plug-in-dependent indices.
+    const auto& available = m_plugins.AllDisplayItemsWithPlugins();
+    bar.display_item = DisplayItemSet{};
+    vector<int> defaults, order;
+    std::map<wstring, int> slots;
+    for (const auto& item : items)
+    {
+        const auto found = available.find(CommonDisplayItem(item.id));
+        if (found == available.end()) continue;
+        const int index = static_cast<int>(std::distance(available.begin(), found));
+        defaults.push_back(index);
+        slots.emplace(item.name, index);
+        bar.display_item.Add(item.id);
     }
+    vector<wstring> top, bottom;
+    CCommon::StringSplit(preset.GetString(L"layout", L"top", L""), L',', top, false);
+    CCommon::StringSplit(preset.GetString(L"layout", L"bottom", L""), L',', bottom, false);
+    // Each column consists of a top item followed by a bottom item.
+    if (top.size() == 3 && bottom.size() == 3)
+    {
+        for (size_t col = 0; col < top.size(); ++col)
+        {
+            for (const auto* key : { &top[col], &bottom[col] })
+            {
+                auto slot = slots.find(*key);
+                if (slot == slots.end()) continue;
+                order.push_back(slot->second);
+                slots.erase(slot);
+            }
+        }
+    }
+    if (order.size() != defaults.size()) order = defaults;
     // Keep the user's plug-in order after the six built-in values.
     for (const auto index : bar.item_order.GetItemOrderConst())
         if (std::find(order.begin(), order.end(), index) == order.end()) order.push_back(index);
     bar.item_order.SetOrder(order);
 
-    const wchar_t* face = L"Maple Mono NF CN";
+    const auto face = preset.GetString(L"task_bar", L"font_name", L"Maple Mono NF CN");
+    const int points = (std::clamp)(preset.GetInt(L"task_bar", L"font_size", 11), 5, 72);
     CWindowDC screen(nullptr);
     CFont probe;
-    probe.CreatePointFont(110, face, &screen);
+    probe.CreatePointFont(points * 10, face.c_str(), &screen);
     CFont* previous = probe.GetSafeHandle() ? screen.SelectObject(&probe) : nullptr;
     wchar_t actual[LF_FACESIZE]{};
     if (previous)
@@ -255,31 +294,37 @@ void CTrafficMonitorApp::ApplyCpuRamLayout()
         ::GetTextFaceW(screen.GetSafeHdc(), LF_FACESIZE, actual);
         screen.SelectObject(previous);
     }
-    const bool icons = _wcsicmp(face, actual) == 0;
-    bar.font.name = icons ? face : L"Arial";
-    bar.font.size = icons ? 11 : 12;
+    const bool icons = previous && _wcsicmp(face.c_str(), actual) == 0;
+    bar.font.name = icons ? face.c_str() : L"Arial";
+    bar.font.size = icons ? points : 12;
     bar.font.bold = bar.font.italic = bar.font.underline = bar.font.strike_out = false;
-    const wchar_t* nerd[] = { L"\U000F005E ", L"\U000F0046 ", L"\uF4BC ", L"\uEFC5 ", L"\uF2C9 ", L"\uF2C9 " };
-    const wchar_t* plain[] = {L"▲ ", L"▼ ", L"CPU ", L"RAM ", L"CPU ", L"RAM "};
-    for (size_t i = 0; i < _countof(ordered); ++i)
-        bar.disp_str.Get(ordered[i]) = icons ? nerd[i] : plain[i];
+    for (const auto& item : items)
+    {
+        const auto key = CommonDisplayItem(item.id).GetItemIniKeyName();
+        const auto glyph = preset.GetString(L"task_bar", key, L"");
+        bar.disp_str.Get(item.id) = icons && !glyph.empty() ? glyph : wstring(item.fallback);
+    }
     bar.horizontal_arrange = false;
-    bar.value_right_align = bar.show_tool_tip = bar.separate_value_unit_with_space = true;
+    bar.value_right_align = preset.GetBool(L"task_bar", L"value_right_align", true);
+    bar.separate_value_unit_with_space = preset.GetBool(L"task_bar", L"separate_value_unit_with_space", true);
+    bar.show_tool_tip = true;
     bar.memory_display = MemoryDisplay::USAGE_PERCENTAGE;
     bar.hide_percent = bar.show_status_bar = bar.auto_set_background_color = false;
     bar.speed_short_mode = true;
-    bar.item_space = 14;
+    bar.item_space = preset.GetInt(L"task_bar", L"item_space", 14);
+    bar.ValidItemSpace();
     bar.dark_default_style = 0;
     bar.light_default_style = TASKBAR_DEFAULT_LIGHT_STYLE_INDEX;
     bar.auto_adapt_light_theme = true;
     m_last_light_mode = CWindowsSettingHelper::IsWindows10LightTheme();
     auto paint = [&](bool light)
     {
-        // Palette keys name the role, so a plug-in cannot shift the DIMM colors.
-        const CIniHelper palette(light ? IDR_PALETTE_LIGHT : IDR_PALETTE_DARK);
+        const int index = light ? bar.light_default_style : bar.dark_default_style;
+        m_taskbar_default_style.ApplyDefaultStyle(index, bar);
+        const wchar_t* section = light ? L"light" : L"dark";
         auto color = [&](const wchar_t* key, COLORREF fallback) -> COLORREF
         {
-            const auto hex = palette.GetString(L"palette", key, L"");
+            const auto hex = preset.GetString(section, key, L"");
             if (hex.size() != 7 || hex[0] != L'#' ||
                 hex.find_first_not_of(L"0123456789abcdefABCDEF", 1) != wstring::npos)
                 return fallback;
@@ -288,14 +333,12 @@ void CTrafficMonitorApp::ApplyCpuRamLayout()
         };
         bar.specify_each_item_color = true;
         const COLORREF value = color(L"value", light ? RGB(0,0,0) : RGB(255,255,255));
-        for (auto& pair : bar.text_colors) pair.second = TaskbarItemColor{value, value};
-        bar.text_colors[TDI_UP].label = color(L"upload", value);
-        bar.text_colors[TDI_DOWN].label = color(L"download", value);
-        bar.text_colors[TDI_CPU].label = bar.text_colors[TDI_CPU_TEMP].label = color(L"cpu", value);
-        bar.text_colors[TDI_MEMORY].label = bar.text_colors[TDI_MEMORY_TEMP].label = color(L"memory", value);
-        bar.back_color = color(L"background", light ? RGB(210,210,211) : RGB(32,34,38));
+        for (const auto& item : items)
+            bar.text_colors[item.id] = TaskbarItemColor{color(item.name, value), value};
+        // The transparent color key is independent of the icon preset.
+        bar.back_color = light ? RGB(210,210,211) : RGB(32,34,38);
         bar.SetTaskabrTransparent(true);
-        m_taskbar_default_style.ModifyDefaultStyle(light ? bar.light_default_style : bar.dark_default_style, bar);
+        m_taskbar_default_style.ModifyDefaultStyle(index, bar);
     };
     paint(!m_last_light_mode);
     paint(m_last_light_mode);
